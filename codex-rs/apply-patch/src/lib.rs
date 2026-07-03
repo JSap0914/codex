@@ -740,9 +740,12 @@ fn compute_replacements(
         }
 
         if chunk.old_lines.is_empty() {
-            // Pure addition (no old lines). We'll add them at the end or just
-            // before the final empty line if one exists.
-            let insertion_idx = if original_lines.last().is_some_and(String::is_empty) {
+            // Pure addition (no old lines). When the hunk has an explicit
+            // context marker, insert immediately after that marker; otherwise
+            // keep the historical append-at-EOF behavior.
+            let insertion_idx = if chunk.change_context.is_some() {
+                line_index
+            } else if original_lines.last().is_some_and(String::is_empty) {
                 original_lines.len() - 1
             } else {
                 original_lines.len()
@@ -1311,6 +1314,70 @@ mod tests {
             contents,
             "line1\nline2-replacement\nafter-context\nsecond-line\n"
         );
+    }
+
+    #[tokio::test]
+    async fn test_contextual_pure_addition_inserts_after_context() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("classes.py");
+        fs::write(&path, "class Alpha:\n    pass\n\nclass Gamma:\n    pass\n").unwrap();
+
+        let patch = wrap_patch(&format!(
+            r#"*** Update File: {}
+@@ class Alpha:
++    def added(self):
++        return "alpha""#,
+            path.display()
+        ));
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+
+        apply_patch(
+            &patch,
+            &PathUri::from_host_native_path(dir.path()).expect("absolute test path"),
+            &mut stdout,
+            &mut stderr,
+            LOCAL_FS.as_ref(),
+            /*sandbox*/ None,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(String::from_utf8(stderr).unwrap(), "");
+        assert_eq!(
+            fs::read_to_string(path).unwrap(),
+            "class Alpha:\n    def added(self):\n        return \"alpha\"\n    pass\n\nclass Gamma:\n    pass\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_anchorless_pure_addition_still_appends_at_eof() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("append.txt");
+        fs::write(&path, "first\n").unwrap();
+
+        let patch = wrap_patch(&format!(
+            r#"*** Update File: {}
+@@
++second"#,
+            path.display()
+        ));
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+
+        apply_patch(
+            &patch,
+            &PathUri::from_host_native_path(dir.path()).expect("absolute test path"),
+            &mut stdout,
+            &mut stderr,
+            LOCAL_FS.as_ref(),
+            /*sandbox*/ None,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(String::from_utf8(stderr).unwrap(), "");
+        assert_eq!(fs::read_to_string(path).unwrap(), "first\nsecond\n");
     }
 
     /// Ensure that patches authored with ASCII characters can update lines that

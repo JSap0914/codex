@@ -161,7 +161,6 @@ use codex_terminal_detection::TerminalInfo;
 use codex_terminal_detection::TerminalName;
 use codex_terminal_detection::terminal_info;
 use codex_utils_absolute_path::AbsolutePathBuf;
-use codex_utils_cli::resume_hint;
 use codex_utils_path_uri::PathUri;
 use codex_utils_plugins::mention_syntax::PLUGIN_TEXT_MENTION_SIGIL;
 use codex_utils_plugins::mention_syntax::TOOL_MENTION_SIGIL;
@@ -1570,8 +1569,13 @@ impl ChatWidget {
             "Session renamed to ".into(),
             name.to_string().cyan(),
         ];
-        if let Some(hint) = resume_hint(Some(name), thread_id) {
-            line.extend([". To resume this session run ".into(), hint.cyan()]);
+        if let Some(thread_id) = thread_id {
+            line.extend([
+                ". To resume this session run ".into(),
+                "codex resume".cyan(),
+                ", then select ".into(),
+                format!("{name} ({thread_id})").cyan(),
+            ]);
         }
         PlainHistoryCell::new(vec![line.into()])
     }

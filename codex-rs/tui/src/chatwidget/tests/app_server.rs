@@ -1263,6 +1263,16 @@ async fn live_app_server_thread_name_update_shows_resume_hint() {
     let cells = drain_insert_history(&mut rx);
     assert_eq!(cells.len(), 1);
     let rendered = lines_to_single_string(&cells[0]);
+    let spans = &cells[0][0].spans;
+    assert_eq!(spans[4].content.as_ref(), "codex resume");
+    assert_eq!(spans[4].style.fg, Some(ratatui::style::Color::Cyan));
+    assert_eq!(spans[5].content.as_ref(), ", then select ");
+    assert_eq!(spans[5].style.fg, None);
+    assert_eq!(
+        spans[6].content.as_ref(),
+        "review-fix (123e4567-e89b-12d3-a456-426614174000)"
+    );
+    assert_eq!(spans[6].style.fg, Some(ratatui::style::Color::Cyan));
     assert_chatwidget_snapshot!("thread_name_update_resume_hint", rendered);
 }
 

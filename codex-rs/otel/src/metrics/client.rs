@@ -9,6 +9,7 @@ use crate::metrics::validation::validate_metric_name;
 use crate::metrics::validation::validate_tag_key;
 use crate::metrics::validation::validate_tag_value;
 use crate::metrics::validation::validate_tags;
+use crate::resource_attributes::build_resource_attributes;
 use codex_utils_string::sanitize_metric_tag_value;
 use opentelemetry::KeyValue;
 use opentelemetry::metrics::Counter;
@@ -32,7 +33,6 @@ use opentelemetry_sdk::metrics::SdkMeterProvider;
 use opentelemetry_sdk::metrics::Temporality;
 use opentelemetry_sdk::metrics::data::ResourceMetrics;
 use opentelemetry_sdk::metrics::reader::MetricReader;
-use opentelemetry_semantic_conventions as semconv;
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -41,7 +41,6 @@ use std::sync::Weak;
 use std::time::Duration;
 use tracing::debug;
 
-const ENV_ATTRIBUTE: &str = "env";
 const METER_NAME: &str = "codex";
 const MILLISECOND_DURATION_UNIT: &str = "ms";
 const MILLISECOND_DURATION_DESCRIPTION: &str = "Duration in milliseconds.";
@@ -288,17 +287,22 @@ impl MetricsClient {
             export_interval,
             runtime_reader,
             default_tags,
+            resource_attributes,
         } = config;
 
         validate_tags(&default_tags)?;
+        crate::config::validate_resource_attributes(&resource_attributes).map_err(|err| {
+            MetricsError::InvalidConfig {
+                message: err.to_string(),
+            }
+        })?;
 
-        let mut resource_attributes = Vec::with_capacity(4);
-        resource_attributes.push(KeyValue::new(
-            semconv::attribute::SERVICE_VERSION,
-            service_version,
-        ));
-        resource_attributes.push(KeyValue::new(ENV_ATTRIBUTE, environment));
-        resource_attributes.extend(os_resource_attributes());
+        let resource_attributes = build_resource_attributes(
+            &service_version,
+            &environment,
+            &resource_attributes,
+            os_resource_attributes(),
+        );
 
         let resource = Resource::builder()
             .with_service_name(service_name)

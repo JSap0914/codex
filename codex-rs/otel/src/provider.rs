@@ -4,6 +4,8 @@ use crate::config::OtelSettings;
 use crate::config::StatsigMetricsSettings;
 use crate::metrics::MetricsClient;
 use crate::metrics::MetricsConfig;
+use crate::resource_attributes::HOST_NAME_ATTRIBUTE;
+use crate::resource_attributes::build_resource_attributes;
 use crate::targets::is_log_export_target;
 use crate::targets::is_trace_safe_target;
 use gethostname::gethostname;
@@ -36,16 +38,12 @@ use opentelemetry_sdk::trace::SpanProcessor;
 use opentelemetry_sdk::trace::Tracer;
 use opentelemetry_sdk::trace::TracerProviderBuilder;
 use opentelemetry_sdk::trace::span_processor_with_async_runtime::BatchSpanProcessor as TokioBatchSpanProcessor;
-use opentelemetry_semantic_conventions as semconv;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::time::Duration;
 use tracing::debug;
 use tracing_subscriber::Layer;
 use tracing_subscriber::registry::LookupSpan;
-
-const ENV_ATTRIBUTE: &str = "env";
-const HOST_NAME_ATTRIBUTE: &str = "host.name";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ResourceKind {
@@ -89,13 +87,14 @@ impl OtelProvider {
         }
 
         // Provider setup installs process-global OTEL state that cannot be
-        // rolled back. Validate trace metadata before any setup path can
-        // mutate those globals, and keep span attribute checks aligned with
-        // config loading when traces are exported.
+        // rolled back. Validate user-editable telemetry metadata before any
+        // setup path can mutate those globals, and keep span attribute checks
+        // aligned with config loading when traces are exported.
         if trace_enabled {
             crate::config::validate_span_attributes(&settings.span_attributes)?;
         }
         crate::trace_context::validate_tracestate_entries(&settings.tracestate)?;
+        crate::config::validate_resource_attributes(&settings.resource_attributes)?;
 
         let metrics = if matches!(metric_exporter, OtelExporter::None) {
             None
@@ -105,7 +104,8 @@ impl OtelProvider {
                 settings.service_name.clone(),
                 settings.service_version.clone(),
                 metric_exporter,
-            );
+            )
+            .with_resource_attributes(settings.resource_attributes.clone());
             if settings.runtime_metrics {
                 config = config.with_runtime_reader();
             }
@@ -225,19 +225,19 @@ fn resource_attributes(
     host_name: Option<&str>,
     kind: ResourceKind,
 ) -> Vec<KeyValue> {
-    let mut attributes = vec![
-        KeyValue::new(
-            semconv::attribute::SERVICE_VERSION,
-            settings.service_version.clone(),
-        ),
-        KeyValue::new(ENV_ATTRIBUTE, settings.environment.clone()),
-    ];
+    let mut extra_builtin_attributes = Vec::new();
     if kind == ResourceKind::Logs
         && let Some(host_name) = host_name.and_then(normalize_host_name)
     {
-        attributes.push(KeyValue::new(HOST_NAME_ATTRIBUTE, host_name));
+        extra_builtin_attributes.push(KeyValue::new(HOST_NAME_ATTRIBUTE, host_name));
     }
-    attributes
+
+    build_resource_attributes(
+        &settings.service_version,
+        &settings.environment,
+        &settings.resource_attributes,
+        extra_builtin_attributes,
+    )
 }
 
 fn detected_host_name() -> Option<String> {
@@ -536,6 +536,7 @@ mod tests {
             metrics_exporter: OtelExporter::None,
             runtime_metrics: false,
             span_attributes: BTreeMap::new(),
+            resource_attributes: BTreeMap::new(),
             tracestate: BTreeMap::new(),
         }
     }

@@ -56,6 +56,7 @@ fn build_wfp_metrics_provider(
         metrics_exporter: OtelExporter::Statsig,
         runtime_metrics: false,
         span_attributes: BTreeMap::new(),
+        resource_attributes: BTreeMap::new(),
         tracestate: BTreeMap::new(),
     })
     .map_err(|err| anyhow::anyhow!("failed to initialize WFP setup metrics provider: {err}"))

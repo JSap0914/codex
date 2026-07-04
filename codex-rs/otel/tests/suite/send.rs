@@ -3,7 +3,10 @@ use crate::harness::build_metrics_with_defaults;
 use crate::harness::find_metric;
 use crate::harness::histogram_data;
 use crate::harness::latest_metrics;
+use codex_otel::MetricsClient;
+use codex_otel::MetricsConfig;
 use codex_otel::Result;
+use opentelemetry_sdk::metrics::InMemoryMetricExporter;
 use pretty_assertions::assert_eq;
 use std::collections::BTreeMap;
 
@@ -102,6 +105,46 @@ fn send_builds_payload_with_tags_and_histograms() -> Result<()> {
             ("env".to_string(), "prod".to_string()),
             ("service".to_string(), "codex-cli".to_string()),
         ])
+    );
+
+    Ok(())
+}
+
+#[test]
+fn configured_resource_attributes_are_exported_with_metrics() -> Result<()> {
+    let exporter = InMemoryMetricExporter::default();
+    let metrics = MetricsClient::new(
+        MetricsConfig::in_memory("prod", "codex-cli", "1.2.3", exporter.clone())
+            .with_resource_attributes(BTreeMap::from([
+                ("deployment.team.name".to_string(), "codex".to_string()),
+                ("service.name".to_string(), "spoofed-service".to_string()),
+                ("service.version".to_string(), "spoofed-version".to_string()),
+                ("env".to_string(), "spoofed-env".to_string()),
+            ])),
+    )?;
+
+    metrics.counter("codex.turns", /*inc*/ 1, &[])?;
+    metrics.shutdown()?;
+
+    let resource_metrics = latest_metrics(&exporter);
+    let attrs = resource_metrics
+        .resource()
+        .iter()
+        .map(|(key, value)| (key.as_str().to_string(), value.as_str().to_string()))
+        .collect::<BTreeMap<_, _>>();
+
+    assert_eq!(
+        attrs.get("service.name").map(String::as_str),
+        Some("codex-cli")
+    );
+    assert_eq!(
+        attrs.get("service.version").map(String::as_str),
+        Some("1.2.3")
+    );
+    assert_eq!(attrs.get("env").map(String::as_str), Some("prod"));
+    assert_eq!(
+        attrs.get("deployment.team.name").map(String::as_str),
+        Some("codex")
     );
 
     Ok(())

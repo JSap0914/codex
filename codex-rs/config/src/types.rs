@@ -558,6 +558,9 @@ pub struct OtelConfigToml {
     /// Attributes to add to every exported trace span.
     pub span_attributes: Option<BTreeMap<String, String>>,
 
+    /// Attributes to add to every exported resource.
+    pub resource_attributes: Option<BTreeMap<String, String>>,
+
     /// Semicolon-separated `key:value` fields to upsert into W3C tracestate members.
     pub tracestate: Option<BTreeMap<String, BTreeMap<String, String>>>,
 }
@@ -571,6 +574,7 @@ pub struct OtelConfig {
     pub trace_exporter: OtelExporterKind,
     pub metrics_exporter: OtelExporterKind,
     pub span_attributes: BTreeMap<String, String>,
+    pub resource_attributes: BTreeMap<String, String>,
     pub tracestate: BTreeMap<String, BTreeMap<String, String>>,
 }
 
@@ -583,6 +587,7 @@ impl Default for OtelConfig {
             trace_exporter: OtelExporterKind::None,
             metrics_exporter: OtelExporterKind::Statsig,
             span_attributes: BTreeMap::new(),
+            resource_attributes: BTreeMap::new(),
             tracestate: BTreeMap::new(),
         }
     }

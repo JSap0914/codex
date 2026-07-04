@@ -23,6 +23,8 @@ pub(crate) fn resolve_config(
     // user-editable trace metadata here so malformed config is reported as a
     // startup warning instead of making startup fail.
     let span_attributes = resolve_span_attributes(config.span_attributes, startup_warnings);
+    let resource_attributes =
+        resolve_resource_attributes(config.resource_attributes, startup_warnings);
     let tracestate = resolve_tracestate(config.tracestate, startup_warnings);
 
     OtelConfig {
@@ -32,6 +34,7 @@ pub(crate) fn resolve_config(
         trace_exporter,
         metrics_exporter,
         span_attributes,
+        resource_attributes,
         tracestate,
     }
 }
@@ -49,6 +52,27 @@ fn resolve_span_attributes(
         let attribute = BTreeMap::from([(key.clone(), value.clone())]);
         if let Err(err) = codex_otel::validate_span_attributes(&attribute) {
             push_invalid_config_warning("otel.span_attributes", err, startup_warnings);
+            continue;
+        }
+        valid_attributes.insert(key, value);
+    }
+
+    valid_attributes
+}
+
+fn resolve_resource_attributes(
+    resource_attributes: Option<BTreeMap<String, String>>,
+    startup_warnings: &mut Vec<String>,
+) -> BTreeMap<String, String> {
+    let Some(resource_attributes) = resource_attributes else {
+        return BTreeMap::new();
+    };
+
+    let mut valid_attributes = BTreeMap::new();
+    for (key, value) in resource_attributes {
+        let attribute = BTreeMap::from([(key.clone(), value.clone())]);
+        if let Err(err) = codex_otel::validate_resource_attributes(&attribute) {
+            push_invalid_config_warning("otel.resource_attributes", err, startup_warnings);
             continue;
         }
         valid_attributes.insert(key, value);

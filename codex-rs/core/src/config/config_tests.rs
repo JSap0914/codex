@@ -8571,6 +8571,9 @@ async fn load_config_applies_otel_trace_metadata() -> std::io::Result<()> {
 [otel.span_attributes]
 "example.trace_attr" = "enabled"
 
+[otel.resource_attributes]
+"deployment.team.name" = "codex"
+
 [otel.tracestate.example]
 alpha = "one"
 beta = "two"
@@ -8591,6 +8594,10 @@ beta = "two"
     assert_eq!(
         config.otel.span_attributes,
         BTreeMap::from([("example.trace_attr".to_string(), "enabled".to_string())])
+    );
+    assert_eq!(
+        config.otel.resource_attributes,
+        BTreeMap::from([("deployment.team.name".to_string(), "codex".to_string())])
     );
     assert_eq!(
         config.otel.tracestate,
@@ -8616,6 +8623,10 @@ environment = "test"
 [otel.span_attributes]
 "" = "missing-key"
 "example.trace_attr" = "enabled"
+
+[otel.resource_attributes]
+"" = "missing-key"
+"deployment.team.name" = "codex"
 
 [otel.tracestate.example]
 alpha = "one"
@@ -8643,6 +8654,10 @@ alpha = "one\ntwo"
         BTreeMap::from([("example.trace_attr".to_string(), "enabled".to_string())])
     );
     assert_eq!(
+        config.otel.resource_attributes,
+        BTreeMap::from([("deployment.team.name".to_string(), "codex".to_string())])
+    );
+    assert_eq!(
         config.otel.tracestate,
         BTreeMap::from([(
             "example".to_string(),
@@ -8653,6 +8668,14 @@ alpha = "one\ntwo"
         config.startup_warnings.iter().any(|warning| {
             warning.contains("Ignoring invalid `otel.span_attributes` config")
                 && warning.contains("configured span attribute key must not be empty")
+        }),
+        "{:?}",
+        config.startup_warnings
+    );
+    assert!(
+        config.startup_warnings.iter().any(|warning| {
+            warning.contains("Ignoring invalid `otel.resource_attributes` config")
+                && warning.contains("configured resource attribute key must not be empty")
         }),
         "{:?}",
         config.startup_warnings

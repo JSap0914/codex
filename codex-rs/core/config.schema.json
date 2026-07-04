@@ -2199,6 +2199,13 @@
           ],
           "description": "Optional metrics exporter"
         },
+        "resource_attributes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Attributes to add to every exported resource.",
+          "type": "object"
+        },
         "span_attributes": {
           "additionalProperties": {
             "type": "string"

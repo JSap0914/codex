@@ -40,6 +40,7 @@ let settings = OtelSettings {
     },
     metrics_exporter: OtelExporter::None,
     span_attributes: std::collections::BTreeMap::new(),
+    resource_attributes: std::collections::BTreeMap::new(),
     tracestate: std::collections::BTreeMap::new(),
 };
 
@@ -49,6 +50,17 @@ if let Some(provider) = OtelProvider::from(&settings)? {
         .with(provider.tracing_layer());
     registry.init();
 }
+```
+
+Configured resource attributes are applied to every exported resource for logs,
+traces, and metrics. Built-in resource attributes such as `service.name`,
+`service.version`, `env`, and `host.name` take precedence over configured values
+with the same keys:
+
+```toml
+[otel.resource_attributes]
+"deployment.security.info_classification" = "secret"
+"deployment.team.name" = "codex"
 ```
 
 Configured span attributes and W3C tracestate member fields are applied to
